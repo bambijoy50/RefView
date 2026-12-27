@@ -1,0 +1,82 @@
+android 15 Physical size: 1080x2400 density 2.625
+Performing Streamed Install
+Success
+
+
+[01 editor]
+  tap 958.0,2242.5
+[02 floating]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+PASS window opens solid
+  tap 351.75,390.5
+[03 opacity-0.75]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+   board changed 27.6 bar changed 0.0
+PASS opacity 0.75: images fade
+PASS    buttons stay solid
+  tap 351.75,390.5
+[04 opacity-0.5]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+   board changed 55.3 bar changed 0.0
+PASS opacity 0.5: images fade
+PASS    buttons stay solid
+  tap 351.75,390.5
+[05 opacity-0.3]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+   board changed 77.5 bar changed 0.0
+PASS opacity 0.3: images fade
+PASS    buttons stay solid
+  tap 351.75,390.5
+[06 opacity-1.0]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+   board changed 0.0 bar changed 0.0
+PASS opacity 1.0: images fade
+PASS    buttons stay solid
+  tap 446.25,390.5
+[07 locked]
+     {'frame': (651, 338, 777, 464), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+     {'frame': (42, 338, 777, 1126), 'alpha': 0.8, 'passthrough': True, 'view': '0x0'}
+PASS lock shows bubble, touches pass through
+  tap 714.0,401.0
+[08 unlocked]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+PASS bubble unlocks
+  tap 351.75,390.5
+[09 opacity-after-unlock]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+PASS opacity works after unlock
+  tap 351.75,390.5
+  tap 351.75,390.5
+  tap 351.75,390.5
+[10 solid]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+  tap 446.25,390.5
+[11 locked-again]
+     {'frame': (651, 338, 777, 464), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+     {'frame': (42, 338, 777, 1126), 'alpha': 0.8, 'passthrough': True, 'view': '0x0'}
+[12 editor-while-locked]
+     {'frame': (651, 338, 777, 464), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+     {'frame': (42, 338, 777, 1126), 'alpha': 0.8, 'passthrough': True, 'view': '0x0'}
+  tap 958.0,2242.5
+[13 float-again]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+PASS Float again unlocks
+  tap 635.25,390.5
+[14 minimised]
+     {'frame': (42, 338, 168, 464), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x8'}
+  tap 105.0,401.0
+[15 restored]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+PASS minimise and restore
+  tap 257.25,390.5
+[16 grey]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+PASS grey view removes colour
+  tap 257.25,390.5
+[17 colour]
+     {'frame': (42, 338, 777, 1126), 'alpha': 1.0, 'passthrough': False, 'view': '0x0'}
+PASS grey view turns off
+PASS no crash
+
+RESULT all passed
