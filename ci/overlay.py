@@ -51,7 +51,7 @@ def head(ws, i):  # i-th header button from the right: close, minimise, edit, lo
     a, b, c, d = panel(ws)["frame"]; return c - den * (36 * i + 18), b + den * 20
 
 say(adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk").strip())
-sh(f"appops set {P} SYSTEM_ALERT_WINDOW allow")
+sh(f"appops set --uid {P} SYSTEM_ALERT_WINDOW allow")
 sh(f"run-as {P} mkdir -p files/images")
 open("/tmp/a", "wb").write(png(600, 400))
 board = dict(version=1, items=[dict(id="a", file="a", w=600, h=400, x=0, y=0, scale=1, rotation=0, flip=False, gray=False)])
@@ -63,13 +63,21 @@ sh("input keyevent HOME"); time.sleep(5)
 start = f"am start -n {P}/.MainActivity"
 sh(start); time.sleep(8); state("editor")
 tap_text("Float"); ws = state("floating"); check(len(ws) == 1 and ws[0]["alpha"] == 1, "window opens solid")
+def area(ws, y0, y1):
+    from PIL import Image
+    im = Image.open(sorted(__import__("glob").glob(f"{OUT}/{n:02d}-*.png"))[0]).convert("RGB"); a, b, c, d = panel(ws)["frame"]
+    return [im.getpixel((x, int(b + den * y))) for x in range(int(c - den * 170), int(c - 20), 7) for y in range(y0, y1, 3)]
+def diff(p, q): return sum(abs(i - j) for a, b in zip(p, q) for i, j in zip(a, b)) / len(p) / 3
+solid_board, solid_bar = area(ws, 50, 290), area(ws, 10, 32); last = 0
 for want in (0.75, 0.5, 0.3, 1.0):
     tap(*head(ws, 4)); ws = state(f"opacity-{want}")
-    check(abs(panel(ws)["alpha"] - want) < 0.02, f"opacity becomes {want}")
+    now, bar = diff(solid_board, area(ws, 50, 290)), diff(solid_bar, area(ws, 10, 32))
+    say("   board changed", round(now, 1), "bar changed", round(bar, 1))
+    check((now > last + 1) if want < 1 else now < 1, f"opacity {want}: images fade"); check(bar < 2, "   buttons stay solid"); last = now
 tap(*head(ws, 3)); ws = state("locked"); check(len(ws) == 2 and panel(ws)["passthrough"], "lock shows bubble, touches pass through")
 if len(ws) == 2: tap(*mid(bubble(ws)))
 ws = state("unlocked"); check(len(ws) == 1 and not panel(ws)["passthrough"] and panel(ws)["alpha"] == 1, "bubble unlocks")
-tap(*head(ws, 4)); ws = state("opacity-after-unlock"); check(panel(ws)["alpha"] < 0.8, "opacity works after unlock")
+tap(*head(ws, 4)); ws = state("opacity-after-unlock"); check(diff(solid_board, area(ws, 50, 290)) > 1, "opacity works after unlock")
 for _ in range(3): tap(*head(ws, 4)); time.sleep(2)
 ws = state("solid"); tap(*head(ws, 3)); ws = state("locked-again")
 sh(start); time.sleep(2); ws = state("editor-while-locked")
