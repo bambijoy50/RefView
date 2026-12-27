@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RefView</string>
+    <string name="empty_board">Tap Add to choose images, or share them to RefView from another app.</string>
+    <string name="add">Add</string>
+    <string name="arrange">Arrange</string>
+    <string name="fit">Fit</string>
+    <string name="undo">Undo</string>
+    <string name="clear">Clear</string>
+    <string name="float_it">Float</string>
+    <string name="flip">Flip</string>
+    <string name="gray">Grey</string>
+    <string name="straighten">Straighten</string>
+    <string name="front">Front</string>
+    <string name="delete">Delete</string>
+    <string name="cleared">Board cleared. Undo brings it back.</string>
+    <string name="no_picker">No app on this device can pick images.</string>
+    <string name="add_first">Add an image first.</string>
+    <string name="allow_overlay">Allow RefView to display over other apps, then come back.</string>
+    <string name="opacity">Change opacity</string>
+    <string name="lock">Lock, so touches reach the app underneath</string>
+    <string name="unlock">Unlock window</string>
+    <string name="edit_board">Edit board</string>
+    <string name="minimize">Minimise</string>
+    <string name="restore">Show images</string>
+    <string name="close">Close</string>
+    <string name="resize">Resize</string>
+    <string name="channel">Floating window</string>
+    <string name="floating">Images are floating</string>
+    <plurals name="import_failed">
+        <item quantity="one">%d image could not be opened.</item>
+        <item quantity="other">%d images could not be opened.</item>
+    </plurals>
+</resources>
