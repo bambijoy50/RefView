@@ -14,7 +14,12 @@ import kotlin.math.sqrt
  * "World" is the infinite canvas; "screen" is pixels inside a BoardView.
  */
 
-/** One image on the board. x/y is its centre; rotation is in degrees. */
+/**
+ * One image on the board. x/y is its centre; rotation is in degrees.
+ *
+ * [crop] is the part shown, as fractions of the whole picture. w, h, x and y describe that part,
+ * so everything except drawing and cropping can ignore it. The image file is never cut.
+ */
 data class Item(
     val id: String,
     val file: String,
@@ -26,14 +31,37 @@ data class Item(
     val rotation: Float = 0f,
     val flip: Boolean = false,
     val gray: Boolean = false,
+    val crop: Box = Box.FULL,
 ) {
-    fun contains(px: Float, py: Float): Boolean {
+    /** A world point in the item's own unrotated, unflipped units, measured from its centre. */
+    fun toLocal(px: Float, py: Float): Pair<Float, Float> {
         val a = Math.toRadians(-rotation.toDouble())
         val dx = (px - x).toDouble()
         val dy = (py - y).toDouble()
         val lx = dx * cos(a) - dy * sin(a)
         val ly = dx * sin(a) + dy * cos(a)
-        return abs(lx) <= w * scale / 2 && abs(ly) <= h * scale / 2
+        return Pair((if (flip) -lx else lx).toFloat() / scale, ly.toFloat() / scale)
+    }
+
+    fun contains(px: Float, py: Float): Boolean {
+        val (lx, ly) = toLocal(px, py)
+        return abs(lx) <= w / 2 && abs(ly) <= h / 2
+    }
+
+    /** Shows a different part of the picture, leaving what stays visible exactly where it was. */
+    fun withCrop(next: Box): Item {
+        val fullW = w / crop.width
+        val fullH = h / crop.height
+        val dx = (next.cx - crop.cx) * fullW * scale * (if (flip) -1 else 1)
+        val dy = (next.cy - crop.cy) * fullH * scale
+        val a = Math.toRadians(rotation.toDouble())
+        return copy(
+            w = fullW * next.width,
+            h = fullH * next.height,
+            x = x + (dx * cos(a) - dy * sin(a)).toFloat(),
+            y = y + (dx * sin(a) + dy * cos(a)).toFloat(),
+            crop = next,
+        )
     }
 
     fun bounds(): Box {
@@ -52,6 +80,47 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
     val cx get() = (left + right) / 2
     val cy get() = (top + bottom) / 2
     fun union(o: Box) = Box(min(left, o.left), min(top, o.top), max(right, o.right), max(bottom, o.bottom))
+
+    companion object {
+        val FULL = Box(0f, 0f, 1f, 1f)
+    }
+}
+
+/** Which sides of a crop box a finger is holding. All four means the whole box is moving. */
+data class CropGrab(val left: Boolean, val top: Boolean, val right: Boolean, val bottom: Boolean) {
+
+    /** The box after dragging by (dx, dy), in fractions of the picture, from where it [start]ed. */
+    fun drag(start: Box, dx: Float, dy: Float): Box {
+        if (left && top && right && bottom) {
+            val mx = dx.coerceIn(-start.left, 1f - start.right)
+            val my = dy.coerceIn(-start.top, 1f - start.bottom)
+            return Box(start.left + mx, start.top + my, start.right + mx, start.bottom + my)
+        }
+        return Box(
+            if (left) (start.left + dx).coerceIn(0f, max(0f, start.right - MIN)) else start.left,
+            if (top) (start.top + dy).coerceIn(0f, max(0f, start.bottom - MIN)) else start.top,
+            if (right) (start.right + dx).coerceIn(min(1f, start.left + MIN), 1f) else start.right,
+            if (bottom) (start.bottom + dy).coerceIn(min(1f, start.top + MIN), 1f) else start.bottom,
+        )
+    }
+
+    companion object {
+        private const val MIN = 0.04f
+
+        /** What a touch at (x, y) takes hold of, or null if it is clear of the box. */
+        fun at(box: Box, x: Float, y: Float, tolX: Float, tolY: Float): CropGrab? {
+            if (x < box.left - tolX || x > box.right + tolX) return null
+            if (y < box.top - tolY || y > box.bottom + tolY) return null
+            // Reach inwards less on a small box, so its middle can still be held.
+            val inX = min(tolX, box.width / 3)
+            val inY = min(tolY, box.height / 3)
+            val grab = CropGrab(
+                x < box.left + inX, y < box.top + inY, x > box.right - inX, y > box.bottom - inY
+            )
+            return if (grab.left || grab.top || grab.right || grab.bottom) grab
+                   else CropGrab(true, true, true, true)
+        }
+    }
 }
 
 /** cx/cy is the world point shown at the centre of the view. */

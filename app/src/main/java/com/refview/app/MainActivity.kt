@@ -1,5 +1,6 @@
 package com.refview.app
 
+import android.annotation.TargetApi
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -17,6 +18,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 
 /** The full-screen editor. */
 class MainActivity : Activity() {
@@ -25,8 +28,10 @@ class MainActivity : Activity() {
     private lateinit var empty: TextView
     private lateinit var boardBar: LinearLayout
     private lateinit var imageBar: LinearLayout
+    private lateinit var cropBar: LinearLayout
     private lateinit var undoButton: TextView
     private var floatWhenAllowed = false
+    private var backCallback: OnBackInvokedCallback? = null
 
     private val storeListener: () -> Unit = { refresh() }
 
@@ -86,16 +91,23 @@ class MainActivity : Activity() {
         )
         imageBar = bar(
             button(R.string.flip) { change { it.copy(flip = !it.flip) } },
+            button(R.string.crop) { board.startCrop() },
             button(R.string.gray) { change { it.copy(gray = !it.gray) } },
             button(R.string.straighten) { change { it.copy(rotation = 0f) } },
             button(R.string.front) { bringToFront() },
             button(R.string.delete, Ui.DANGER) { delete() },
+        )
+        cropBar = bar(
+            button(R.string.cancel) { board.endCrop(apply = false) },
+            button(R.string.whole_image) { board.resetCrop() },
+            button(R.string.done, Ui.ACCENT) { board.endCrop(apply = true) },
         )
         val bars = FrameLayout(this).apply {
             background = Ui.rounded(Ui.SURFACE, dp(16).toFloat())
             isClickable = true // Touches between buttons must not reach the board.
             addView(boardBar)
             addView(imageBar)
+            addView(cropBar)
         }
         val barHeight = dp(52)
         val margin = dp(10)
@@ -144,12 +156,41 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val editing = board.selected != null
-        imageBar.visibility = if (editing) View.VISIBLE else View.GONE
-        boardBar.visibility = if (editing) View.GONE else View.VISIBLE
+        val current = when {
+            board.isCropping -> cropBar
+            board.selected != null -> imageBar
+            else -> boardBar
+        }
+        for (b in listOf(boardBar, imageBar, cropBar)) {
+            b.visibility = if (b === current) View.VISIBLE else View.GONE
+        }
+        if (Build.VERSION.SDK_INT >= 33) catchBack(board.isCropping)
         empty.visibility = if (Store.items.isEmpty()) View.VISIBLE else View.GONE
         undoButton.isEnabled = Store.canUndo
         undoButton.alpha = if (Store.canUndo) 1f else 0.4f
+    }
+
+    /** While cropping, Back cancels the crop instead of leaving the app. */
+    @TargetApi(33)
+    private fun catchBack(wanted: Boolean) {
+        val current = backCallback
+        if (wanted && current == null) {
+            val callback = OnBackInvokedCallback { board.endCrop(apply = false) }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback
+            )
+            backCallback = callback
+        } else if (!wanted && current != null) {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(current)
+            backCallback = null
+        }
+    }
+
+    /** Only called before Android 13. */
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (board.isCropping) board.endCrop(apply = false) else super.onBackPressed()
     }
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

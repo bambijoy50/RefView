@@ -195,6 +195,8 @@ object Store {
                         .put("x", i.x.toDouble()).put("y", i.y.toDouble())
                         .put("scale", i.scale.toDouble()).put("rotation", i.rotation.toDouble())
                         .put("flip", i.flip).put("gray", i.gray)
+                        .put("cropL", i.crop.left.toDouble()).put("cropT", i.crop.top.toDouble())
+                        .put("cropR", i.crop.right.toDouble()).put("cropB", i.crop.bottom.toDouble())
                 )
             }
             val json = JSONObject().put("version", 1).put("items", array).toString()
@@ -230,6 +232,11 @@ object Store {
                     rotation = o.getDouble("rotation").toFloat(),
                     flip = o.getBoolean("flip"),
                     gray = o.getBoolean("gray"),
+                    // Missing from boards saved before cropping existed.
+                    crop = Box(
+                        o.optDouble("cropL", 0.0).toFloat(), o.optDouble("cropT", 0.0).toFloat(),
+                        o.optDouble("cropR", 1.0).toFloat(), o.optDouble("cropB", 1.0).toFloat(),
+                    ),
                 )
             }
         } catch (e: Exception) {

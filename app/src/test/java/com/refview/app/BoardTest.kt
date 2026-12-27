@@ -60,4 +60,55 @@ class BoardTest {
         assertEquals(0.5f, cam.zoom, 0.001f)
         assertEquals(0f, cam.worldX(0f, 500), 0.01f)
     }
+
+    /** Where a point of the whole picture (as fractions) lands in the world. */
+    private fun place(i: Item, u: Float, v: Float): Pair<Float, Float> {
+        val a = Math.toRadians(i.rotation.toDouble())
+        val x = (u - i.crop.cx) * i.w / i.crop.width * i.scale * (if (i.flip) -1 else 1)
+        val y = (v - i.crop.cy) * i.h / i.crop.height * i.scale
+        return Pair(
+            i.x + (x * Math.cos(a) - y * Math.sin(a)).toFloat(),
+            i.y + (x * Math.sin(a) + y * Math.cos(a)).toFloat(),
+        )
+    }
+
+    @Test fun cropKeepsThePictureInPlaceAndCanBeUndone() {
+        for (flip in listOf(false, true)) {
+            val start = item("a", 400f, 300f).copy(x = 30f, y = -70f, scale = 1.7f, rotation = 33f, flip = flip)
+            val cut = start.withCrop(Box(0.1f, 0.2f, 0.5f, 0.9f))
+            assertEquals(160f, cut.w, 0.01f)
+            assertEquals(210f, cut.h, 0.01f)
+            val a = place(start, 0.3f, 0.4f)
+            val b = place(cut, 0.3f, 0.4f)
+            assertEquals(a.first, b.first, 0.01f)
+            assertEquals(a.second, b.second, 0.01f)
+            assertTrue(cut.contains(b.first, b.second))
+            val outside = place(start, 0.8f, 0.4f)
+            assertTrue(start.contains(outside.first, outside.second))
+            assertFalse(cut.contains(outside.first, outside.second))
+            // Touches map back to the same part of the picture.
+            val local = start.toLocal(a.first, a.second)
+            assertEquals(0.3f, local.first / start.w + 0.5f, 0.001f)
+            val back = cut.withCrop(Box.FULL)
+            assertEquals(start.x, back.x, 0.01f)
+            assertEquals(start.y, back.y, 0.01f)
+            assertEquals(start.w, back.w, 0.01f)
+        }
+    }
+
+    @Test fun cropBoxStaysInsideThePicture() {
+        val box = Box(0.2f, 0.2f, 0.6f, 0.6f)
+        val corner = CropGrab.at(box, 0.21f, 0.59f, 0.05f, 0.05f)!!
+        assertEquals(CropGrab(true, false, false, true), corner)
+        val grown = corner.drag(box, -5f, 5f)
+        assertEquals(Box(0f, 0.2f, 0.6f, 1f), grown)
+        val shrunk = corner.drag(box, 5f, -5f)
+        assertTrue(shrunk.width > 0.03f && shrunk.height > 0.03f)
+        val middle = CropGrab.at(box, 0.4f, 0.4f, 0.05f, 0.05f)!!
+        val moved = middle.drag(box, 5f, -5f)
+        assertEquals(1f, moved.right, 0.0001f)
+        assertEquals(0f, moved.top, 0.0001f)
+        assertEquals(box.width, moved.width, 0.0001f)
+        assertEquals(null, CropGrab.at(box, 0.9f, 0.4f, 0.05f, 0.05f))
+    }
 }

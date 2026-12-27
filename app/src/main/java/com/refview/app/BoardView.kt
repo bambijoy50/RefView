@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
@@ -17,13 +18,15 @@ import android.view.animation.DecelerateInterpolator
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Draws the board and handles touch.
  *
  * Always: drag to pan, pinch to zoom, double-tap an image to focus it (again to see everything).
  * When [editable]: tap selects, dragging the selected image moves it, pinching on it resizes and
- * rotates it, and a long press picks up any image directly.
+ * rotates it, and a long press picks up any image directly. While cropping, only that image is
+ * shown and one finger adjusts the crop box.
  */
 @SuppressLint("ViewConstructor")
 class BoardView(context: Context, private val editable: Boolean) : View(context) {
@@ -44,14 +47,29 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
         private set
     val selected: Item? get() = selectedId?.let { id -> Store.items.find { it.id == id } }
 
-    private enum class Mode { NONE, PAN, MOVE_ITEM, PINCH_VIEW, PINCH_ITEM }
+    private enum class Mode { NONE, PAN, MOVE_ITEM, PINCH_VIEW, PINCH_ITEM, CROP }
 
     /** What the camera is framing, so it can be framed again when the view is resized. */
     private sealed interface Frame {
         object All : Frame
         data class One(val id: String) : Frame
+        object Crop : Frame
         object Free : Frame
     }
+
+    /** A crop in progress. Nothing reaches the board until it is applied. */
+    private class Cropping(val item: Item, val camera: Camera, val frame: Frame) {
+        /** The item as if uncropped, which is what the box is drawn over. */
+        val whole = item.withCrop(Box.FULL)
+        var box = item.crop
+        var grab: CropGrab? = null
+        var startBox = box
+        var startX = 0f
+        var startY = 0f
+    }
+
+    private var cropping: Cropping? = null
+    val isCropping get() = cropping != null
 
     private var camera = Camera()
     private var frame: Frame = Frame.All
@@ -68,12 +86,18 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
 
     private val density = resources.displayMetrics.density
     private val rect = RectF()
+    private val source = Rect()
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val grayFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
     private val emptyPaint = Paint().apply { color = Ui.SURFACE }
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = Ui.ACCENT
+    }
+    private val shadePaint = Paint().apply { color = 0xB3000000.toInt() }
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0x80FFFFFF.toInt()
     }
 
     private val storeListener: () -> Unit = {
@@ -113,27 +137,59 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
     fun showAll() = show(Frame.All)
 
     fun select(id: String?) {
+        if (cropping != null) endCrop(apply = false)
         if (id == selectedId) return
         selectedId = id
         onSelectionChanged()
         invalidate()
     }
 
+    // ---- Cropping ----
+
+    fun startCrop() {
+        val item = selected ?: return
+        cropping = Cropping(item, camera, frame)
+        show(Frame.Crop)
+        onSelectionChanged()
+    }
+
+    fun resetCrop() {
+        cropping?.box = Box.FULL
+        invalidate()
+    }
+
+    fun endCrop(apply: Boolean) {
+        val c = cropping ?: return
+        val from = camera
+        cropping = null
+        mode = Mode.NONE
+        frame = c.frame
+        if (apply) Store.update(c.item.id) { it.withCrop(c.box) }
+        val to = framed() ?: c.camera
+        camera = from
+        animateTo(to)
+        onSelectionChanged()
+    }
+
     private fun framed(): Camera? {
         val box = when (val f = frame) {
             Frame.All -> Layout.boundsOf(Store.items)
             is Frame.One -> Store.items.find { it.id == f.id }?.bounds()
+            Frame.Crop -> cropping?.whole?.bounds()
             Frame.Free -> null
         } ?: return null
         val usable = height - topInset - bottomInset
         if (width <= 0 || usable <= 0) return null
-        val cam = Camera.fit(box, width, usable, 8 * density)
+        val cam = Camera.fit(box, width, usable, (if (frame == Frame.Crop) 24 else 8) * density)
         return cam.copy(cy = cam.cy + (bottomInset - topInset) / 2f / cam.zoom)
     }
 
     private fun show(target: Frame) {
         frame = target
-        val to = framed() ?: return
+        animateTo(framed() ?: return)
+    }
+
+    private fun animateTo(to: Camera) {
         val from = camera
         animator?.cancel()
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -182,7 +238,8 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
         val right = camera.worldX(width.toFloat(), width)
         val top = camera.worldY(0f, height)
         val bottom = camera.worldY(height.toFloat(), height)
-        val visible = Store.items.filter {
+        val crop = cropping
+        val visible = if (crop != null) listOf(crop.whole) else Store.items.filter {
             val b = it.bounds()
             b.right >= left && b.left <= right && b.bottom >= top && b.top <= bottom
         }
@@ -199,15 +256,24 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
             canvas.rotate(item.rotation)
             canvas.scale(if (item.flip) -item.scale else item.scale, item.scale)
             rect.set(-item.w / 2, -item.h / 2, item.w / 2, item.h / 2)
-            val pixels = max(item.w, item.h) * item.scale * camera.zoom
+            // The whole picture gets decoded, so a small crop needs a larger bitmap.
+            val pixels = max(item.w / item.crop.width, item.h / item.crop.height) *
+                item.scale * camera.zoom
             val bitmap = Store.bitmap(item, pixels, maxLevel)
             if (bitmap == null) {
                 canvas.drawRect(rect, emptyPaint)
             } else {
                 imagePaint.colorFilter = if (item.gray) grayFilter else null
-                canvas.drawBitmap(bitmap, null, rect, imagePaint)
+                val c = item.crop
+                source.set(
+                    (c.left * bitmap.width).roundToInt(), (c.top * bitmap.height).roundToInt(),
+                    (c.right * bitmap.width).roundToInt(), (c.bottom * bitmap.height).roundToInt(),
+                )
+                canvas.drawBitmap(bitmap, source, rect, imagePaint)
             }
-            if (item.id == selectedId) {
+            if (crop != null) {
+                drawCropBox(canvas, crop)
+            } else if (item.id == selectedId) {
                 outlinePaint.strokeWidth = 2 * density / (item.scale * camera.zoom)
                 canvas.drawRect(rect, outlinePaint)
             }
@@ -216,7 +282,62 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
         canvas.restore()
     }
 
+    /** Called with the canvas already in the whole image's own units. */
+    private fun drawCropBox(canvas: Canvas, crop: Cropping) {
+        val w = crop.whole.w
+        val h = crop.whole.h
+        val l = (crop.box.left - 0.5f) * w
+        val t = (crop.box.top - 0.5f) * h
+        val r = (crop.box.right - 0.5f) * w
+        val b = (crop.box.bottom - 0.5f) * h
+        val dp = density / (crop.whole.scale * camera.zoom)
+
+        canvas.drawRect(-w / 2, -h / 2, w / 2, t, shadePaint)
+        canvas.drawRect(-w / 2, b, w / 2, h / 2, shadePaint)
+        canvas.drawRect(-w / 2, t, l, b, shadePaint)
+        canvas.drawRect(r, t, w / 2, b, shadePaint)
+
+        gridPaint.strokeWidth = dp
+        for (i in 1..2) {
+            val x = l + (r - l) * i / 3
+            val y = t + (b - t) * i / 3
+            canvas.drawLine(x, t, x, b, gridPaint)
+            canvas.drawLine(l, y, r, y, gridPaint)
+        }
+        outlinePaint.strokeWidth = 2 * dp
+        canvas.drawRect(l, t, r, b, outlinePaint)
+
+        // Thick corners and side bars show what can be dragged.
+        outlinePaint.strokeWidth = 5 * dp
+        val ax = minOf(18 * dp, (r - l) / 4)
+        val ay = minOf(18 * dp, (b - t) / 4)
+        for ((x, sx) in listOf(l to 1f, r to -1f)) {
+            for ((y, sy) in listOf(t to 1f, b to -1f)) {
+                canvas.drawLine(x, y, x + ax * sx, y, outlinePaint)
+                canvas.drawLine(x, y, x, y + ay * sy, outlinePaint)
+            }
+            canvas.drawLine(x, (t + b - ay) / 2, x, (t + b + ay) / 2, outlinePaint)
+        }
+        for (y in listOf(t, b)) canvas.drawLine((l + r - ax) / 2, y, (l + r + ax) / 2, y, outlinePaint)
+    }
+
     // ---- Touch ----
+
+    /** A touch as fractions of the whole picture being cropped. */
+    private fun cropPoint(crop: Cropping, sx: Float, sy: Float): Pair<Float, Float> {
+        val (x, y) = crop.whole.toLocal(camera.worldX(sx, width), camera.worldY(sy, height))
+        return Pair(x / crop.whole.w + 0.5f, y / crop.whole.h + 0.5f)
+    }
+
+    private fun grabCrop(crop: Cropping, sx: Float, sy: Float): Boolean {
+        val (x, y) = cropPoint(crop, sx, sy)
+        val reach = 28 * density / (crop.whole.scale * camera.zoom)
+        crop.grab = CropGrab.at(crop.box, x, y, reach / crop.whole.w, reach / crop.whole.h)
+        crop.startBox = crop.box
+        crop.startX = x
+        crop.startY = y
+        return crop.grab != null
+    }
 
     private fun itemAt(sx: Float, sy: Float): Item? {
         val x = camera.worldX(sx, width)
@@ -239,7 +360,12 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
                 moved = false
                 lastX = e.x
                 lastY = e.y
-                mode = if (onSelected(e.x, e.y)) Mode.MOVE_ITEM else Mode.PAN
+                val crop = cropping
+                mode = when {
+                    crop != null -> if (grabCrop(crop, e.x, e.y)) Mode.CROP else Mode.PAN
+                    onSelected(e.x, e.y) -> Mode.MOVE_ITEM
+                    else -> Mode.PAN
+                }
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2) startPinch(e, 0, 1)
@@ -265,7 +391,7 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
             }
         }
         // After our own state is set, because a long press or double tap may change it.
-        gestures.onTouchEvent(e)
+        if (cropping == null) gestures.onTouchEvent(e)
         return true
     }
 
@@ -286,6 +412,11 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
                 frame = Frame.Free
                 replace(it.copy(x = it.x + dx / camera.zoom, y = it.y + dy / camera.zoom))
             }
+            Mode.CROP -> cropping?.let {
+                val (x, y) = cropPoint(it, e.x, e.y)
+                it.box = it.grab?.drag(it.startBox, x - it.startX, y - it.startY) ?: it.box
+                invalidate()
+            }
             else -> Unit
         }
     }
@@ -301,7 +432,7 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
         val item = selected
         // A pinch keeps acting on whatever it started on.
         val onItem = if (mode == Mode.PINCH_ITEM || mode == Mode.PINCH_VIEW) mode == Mode.PINCH_ITEM
-                     else onSelected(fx, fy)
+                     else cropping == null && onSelected(fx, fy)
         if (onItem && item != null) {
             mode = Mode.PINCH_ITEM
             itemPinch = ItemPinch(

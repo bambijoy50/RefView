@@ -23,6 +23,8 @@ Editor:
 | Long press and drag | Pick up any image |
 | Double-tap | Focus an image; again to see everything |
 
+**Crop:** select an image and tap *Crop*. Drag the corners, sides or middle of the box, and pinch to zoom in. The original is kept, so opening Crop again can widen it, and *Whole image* removes the crop.
+
 Images can also be shared to RefView from other apps.
 
 Floating window: drag the header to move it and the corner to resize it. The header buttons change opacity, lock, edit, minimise and close.
@@ -43,4 +45,4 @@ Floating window: drag the header to move it and the corner to resize it. The hea
 
 ## Ideas not built yet
 
-Several boards, export or import of a board file, crop, colour picker, text notes, multi-select, GIF playback.
+Several boards, export or import of a board file, colour picker, text notes, multi-select, GIF playback.
