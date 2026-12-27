@@ -22,6 +22,7 @@
     <string name="add_first">Add an image first.</string>
     <string name="allow_overlay">Allow RefView to display over other apps, then come back.</string>
     <string name="opacity">Change opacity</string>
+    <string name="gray_view">Show everything in grey</string>
     <string name="lock">Lock, so touches reach the app underneath</string>
     <string name="unlock">Unlock window</string>
     <string name="edit_board">Edit board</string>

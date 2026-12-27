@@ -33,6 +33,10 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
 
     var onSelectionChanged: () -> Unit = {}
 
+    /** Shows every image in grey in this view only. The board itself is not changed. */
+    var grayAll = false
+        set(value) { field = value; invalidate() }
+
     private var topInset = 0
     private var bottomInset = 0
 
@@ -263,7 +267,7 @@ class BoardView(context: Context, private val editable: Boolean) : View(context)
             if (bitmap == null) {
                 canvas.drawRect(rect, emptyPaint)
             } else {
-                imagePaint.colorFilter = if (item.gray) grayFilter else null
+                imagePaint.colorFilter = if (item.gray || grayAll) grayFilter else null
                 val c = item.crop
                 source.set(
                     (c.left * bitmap.width).roundToInt(), (c.top * bitmap.height).roundToInt(),

@@ -29,6 +29,7 @@ import android.widget.TextView
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Shows the board in a window above other apps.
@@ -44,6 +45,9 @@ class FloatingService : Service() {
     private lateinit var panel: FrameLayout
     private lateinit var header: LinearLayout
     private lateinit var grip: ImageView
+    private lateinit var title: TextView
+    private lateinit var board: BoardView
+    private lateinit var grayButton: ImageView
     private lateinit var params: WindowManager.LayoutParams
     private var bubble: View? = null
     private var opacity = 1f
@@ -97,17 +101,19 @@ class FloatingService : Service() {
     private fun buildPanel() {
         opacity = prefs.getFloat("opacity", 1f)
 
-        val title = TextView(this).apply {
-            text = getString(R.string.app_name)
+        title = TextView(this).apply {
             setTextColor(Ui.MUTED)
             textSize = 12f
             maxLines = 1
             setPadding(dp(10), 0, 0, 0)
             gravity = Gravity.CENTER_VERTICAL
         }
+        board = BoardView(this, editable = false)
+        grayButton = icon(R.drawable.ic_gray, R.string.gray_view) { setGray(!board.grayAll) }
         header = LinearLayout(this).apply {
             setBackgroundColor(Ui.SURFACE)
             addView(title, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            addView(grayButton)
             addView(icon(R.drawable.ic_opacity, R.string.opacity) { cycleOpacity() })
             addView(icon(R.drawable.ic_lock, R.string.lock) { lock() })
             addView(icon(R.drawable.ic_open, R.string.edit_board) { openEditor() })
@@ -119,7 +125,7 @@ class FloatingService : Service() {
             orientation = LinearLayout.VERTICAL
             addView(header, LinearLayout.LayoutParams(MATCH_PARENT, dp(40)))
             addView(
-                BoardView(this@FloatingService, editable = false),
+                board,
                 LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f),
             )
         }
@@ -137,12 +143,14 @@ class FloatingService : Service() {
             addView(grip, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM or Gravity.END))
         }
 
-        val (w, h) = fitSize(prefs.getInt("w", dp(260)), prefs.getInt("h", dp(300)))
+        val (w, h) = fitSize(prefs.getInt("w", dp(280)), prefs.getInt("h", dp(300)))
         params = windowParams(w, h).apply {
             x = prefs.getInt("x", dp(16)).coerceIn(0, max(0, screenW - w))
             y = prefs.getInt("y", dp(80)).coerceIn(0, max(0, screenH - h))
             alpha = opacity
         }
+        showOpacity()
+        setGray(prefs.getBoolean("gray", false))
         windows.addView(panel, params)
     }
 
@@ -159,13 +167,13 @@ class FloatingService : Service() {
         setImageResource(image)
         contentDescription = getString(label)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setPadding(dp(9), dp(10), dp(9), dp(10))
-        layoutParams = LinearLayout.LayoutParams(dp(38), MATCH_PARENT)
+        setPadding(dp(8), dp(10), dp(8), dp(10))
+        layoutParams = LinearLayout.LayoutParams(dp(36), MATCH_PARENT)
         setOnClickListener { action() }
     }
 
     private fun fitSize(w: Int, h: Int) = Pair(
-        w.coerceIn(min(dp(210), screenW), screenW),
+        w.coerceIn(min(dp(260), screenW), screenW),
         h.coerceIn(min(dp(140), screenH), screenH),
     )
 
@@ -195,8 +203,21 @@ class FloatingService : Service() {
     private fun cycleOpacity() {
         val steps = listOf(1f, 0.75f, 0.5f, 0.3f)
         opacity = steps.firstOrNull { it < opacity } ?: steps.first()
+        showOpacity()
         applyState()
         savePlace()
+    }
+
+    /** The bar says how see-through the window is, so it is clear why and how to get back. */
+    private fun showOpacity() {
+        title.text = if (opacity < 1f) "${(opacity * 100).roundToInt()}%" else getString(R.string.app_name)
+    }
+
+    private fun setGray(on: Boolean) {
+        board.grayAll = on
+        grayButton.background = if (on) Ui.rounded(Ui.PRESSED, dp(8).toFloat()) else null
+        grayButton.isSelected = on
+        prefs.edit().putBoolean("gray", on).apply()
     }
 
     private fun lock() {
