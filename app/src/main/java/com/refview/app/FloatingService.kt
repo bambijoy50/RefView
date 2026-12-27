@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.Icon
 import android.hardware.input.InputManager
@@ -108,7 +109,11 @@ class FloatingService : Service() {
             setPadding(dp(10), 0, 0, 0)
             gravity = Gravity.CENTER_VERTICAL
         }
-        board = BoardView(this, editable = false)
+        // The board has its own background so that it can fade while the bar stays solid.
+        board = BoardView(this, editable = false).apply {
+            setBackgroundColor(Ui.BOARD)
+            alpha = opacity
+        }
         grayButton = icon(R.drawable.ic_gray, R.string.gray_view) { setGray(!board.grayAll) }
         header = LinearLayout(this).apply {
             setBackgroundColor(Ui.SURFACE)
@@ -137,7 +142,7 @@ class FloatingService : Service() {
             setOnTouchListener(Drag({ params.width to params.height }, ::resizeTo, ::savePlace))
         }
         panel = FrameLayout(this).apply {
-            background = Ui.rounded(Ui.BOARD, dp(12).toFloat())
+            background = Ui.rounded(Color.TRANSPARENT, dp(12).toFloat())
             clipToOutline = true
             addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(grip, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM or Gravity.END))
@@ -147,7 +152,6 @@ class FloatingService : Service() {
         params = windowParams(w, h).apply {
             x = prefs.getInt("x", dp(16)).coerceIn(0, max(0, screenW - w))
             y = prefs.getInt("y", dp(80)).coerceIn(0, max(0, screenH - h))
-            alpha = opacity
         }
         showOpacity()
         setGray(prefs.getBoolean("gray", false))
@@ -248,11 +252,14 @@ class FloatingService : Service() {
         val passThrough = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         params.flags =
             if (locked) params.flags or passThrough else params.flags and passThrough.inv()
-        params.alpha = opacity
-        if (locked && Build.VERSION.SDK_INT >= 31) {
-            // Android 12+ blocks touches that pass through a window more opaque than this.
-            val limit = getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
-            params.alpha = min(opacity, limit)
+        // Unlocked, only the images fade, so the buttons are always easy to see. Locked, the
+        // window itself must fade: Android 12+ blocks touches through one that is too opaque.
+        board.alpha = if (locked) 1f else opacity
+        params.alpha = when {
+            !locked -> 1f
+            Build.VERSION.SDK_INT >= 31 ->
+                min(opacity, getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch)
+            else -> opacity
         }
         windows.updateViewLayout(panel, params)
     }
@@ -273,7 +280,9 @@ class FloatingService : Service() {
         val view = ImageView(this).apply {
             setImageResource(image)
             contentDescription = getString(label)
-            background = Ui.rounded(Ui.SURFACE, size / 2f)
+            // Bright, because it can sit on top of dark images and is the only way back.
+            background = Ui.rounded(Ui.ACCENT, size / 2f)
+            setColorFilter(Ui.BOARD)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setOnClickListener { restore() }
         }
