@@ -15,7 +15,7 @@ def png(w, h):
 n = 0
 def state(name):
     global n
-    time.sleep(1.5); n += 1
+    time.sleep(4); n += 1
     with open(f"{OUT}/{n:02d}-{name}.png", "wb") as f:
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
     wins = []
@@ -47,8 +47,8 @@ def check(ok, what):
 
 den = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
 say("android", sh("getprop ro.build.version.release").strip(), sh("wm size").strip(), "density", den)
-def head(ws, i):  # i-th header button from the right: close, minimise, edit, lock, opacity
-    a, b, c, d = panel(ws)["frame"]; return c - den * (38 * i + 19), b + den * 20
+def head(ws, i):  # i-th header button from the right: close, minimise, edit, lock, opacity, grey
+    a, b, c, d = panel(ws)["frame"]; return c - den * (36 * i + 18), b + den * 20
 
 say(adb("install", "-r", "app/build/outputs/apk/debug/app-debug.apk").strip())
 sh(f"appops set {P} SYSTEM_ALERT_WINDOW allow")
@@ -58,9 +58,10 @@ board = dict(version=1, items=[dict(id="a", file="a", w=600, h=400, x=0, y=0, sc
 open("/tmp/b", "w").write(json.dumps(board))
 for f, to in (("/tmp/a", "images/a"), ("/tmp/b", "board.json")):
     adb("push", f, "/data/local/tmp/x"); sh("chmod 644 /data/local/tmp/x"); say(sh(f"run-as {P} cp /data/local/tmp/x files/{to}").strip())
-sh("logcat -c")
+sh("settings put global hide_error_dialogs 1"); sh("logcat -c"); time.sleep(45)
+sh("input keyevent HOME"); time.sleep(5)
 start = f"am start -n {P}/.MainActivity"
-sh(start); time.sleep(4); state("editor")
+sh(start); time.sleep(8); state("editor")
 tap_text("Float"); ws = state("floating"); check(len(ws) == 1 and ws[0]["alpha"] == 1, "window opens solid")
 for want in (0.75, 0.5, 0.3, 1.0):
     tap(*head(ws, 4)); ws = state(f"opacity-{want}")
@@ -69,11 +70,18 @@ tap(*head(ws, 3)); ws = state("locked"); check(len(ws) == 2 and panel(ws)["passt
 if len(ws) == 2: tap(*mid(bubble(ws)))
 ws = state("unlocked"); check(len(ws) == 1 and not panel(ws)["passthrough"] and panel(ws)["alpha"] == 1, "bubble unlocks")
 tap(*head(ws, 4)); ws = state("opacity-after-unlock"); check(panel(ws)["alpha"] < 0.8, "opacity works after unlock")
-for _ in range(3): tap(*head(ws, 4)); time.sleep(.5)
+for _ in range(3): tap(*head(ws, 4)); time.sleep(2)
 ws = state("solid"); tap(*head(ws, 3)); ws = state("locked-again")
 sh(start); time.sleep(2); ws = state("editor-while-locked")
 tap_text("Float"); ws = state("float-again"); check(len(ws) == 1 and not panel(ws)["passthrough"], "Float again unlocks")
 tap(*head(ws, 1)); ws = state("minimised"); tap(*mid(bubble([w for w in ws if w["view"] == "0x0"] or ws)))
 ws = state("restored"); check(len(ws) == 1 and ws[0]["view"] == "0x0", "minimise and restore")
+def colourful(name):
+    from PIL import Image
+    im = Image.open(f"{OUT}/{n:02d}-{name}.png").convert("RGB"); a, b, c, d = panel(ws)["frame"]
+    px = [im.getpixel((x, y)) for x in range(a + 40, c - 40, 25) for y in range(int(b + den * 50), d - 40, 25)]
+    return max(max(p) - min(p) for p in px)
+tap(*head(ws, 5)); ws = state("grey"); check(colourful("grey") < 12, "grey view removes colour")
+tap(*head(ws, 5)); ws = state("colour"); check(colourful("colour") > 100, "grey view turns off")
 crash = sh("logcat -d -b crash"); check(P not in crash, "no crash"); say(crash[-3000:])
 say("RESULT", "all passed" if not fails else fails)
