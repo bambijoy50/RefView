@@ -27,7 +27,7 @@ Editor:
 
 Images can also be shared to RefView from other apps.
 
-Floating window: drag the header to move it and the corner to resize it. The header buttons change opacity, lock, edit, minimise and close.
+Floating window: drag the header to move it and the corner to resize it. The header buttons show everything in grey, change opacity (the current value is shown on the left), lock, edit, minimise and close.
 
 **Lock** sends touches to the app underneath. Tap the padlock bubble to unlock. Android 12 and later only allow this for windows up to about 80% opaque, so a locked window becomes slightly see-through.
 

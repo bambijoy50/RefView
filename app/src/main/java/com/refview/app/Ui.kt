@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 object Ui {
     val BOARD = 0xFF1C1C1C.toInt()
     val SURFACE = 0xFF2E2E2E.toInt()
+    val PRESSED = 0xFF5A5A5A.toInt()
     val TEXT = 0xFFEDEDED.toInt()
     val MUTED = 0xFFA6A6A6.toInt()
     val ACCENT = 0xFFFFB454.toInt()
